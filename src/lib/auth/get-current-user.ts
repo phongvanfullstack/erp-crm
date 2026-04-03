@@ -48,13 +48,23 @@ export async function getCurrentUser(): Promise<User> {
     throw new AuthError('Unauthorized')
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: authUser.id },
-  })
-
-  if (!user) {
-    throw new AuthError('User not found in database', 404)
+  // If a record exists with matching email but wrong ID (e.g. from dev seed),
+  // sync the ID to match Supabase before upserting.
+  const byEmail = await prisma.user.findUnique({ where: { email: authUser.email! } })
+  if (byEmail && byEmail.id !== authUser.id) {
+    await prisma.$executeRaw`UPDATE "User" SET id = ${authUser.id} WHERE email = ${authUser.email!}`
   }
+
+  const user = await prisma.user.upsert({
+    where: { id: authUser.id },
+    update: {},
+    create: {
+      id: authUser.id,
+      email: authUser.email!,
+      name: authUser.user_metadata?.full_name ?? authUser.email!.split('@')[0],
+      role: 'MEMBER',
+    },
+  })
 
   return user
 }

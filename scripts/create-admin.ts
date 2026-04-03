@@ -73,6 +73,14 @@ async function main() {
         console.log(`[${demo.role}] Created Supabase auth user: ${authUserId}`)
       }
 
+      // If a record exists with matching email but wrong ID (e.g. from dev seed),
+      // update the ID in-place so foreign keys stay intact.
+      const byEmail = await prisma.user.findUnique({ where: { email: demo.email } })
+      if (byEmail && byEmail.id !== authUserId) {
+        await prisma.$executeRaw`UPDATE "User" SET id = ${authUserId} WHERE email = ${demo.email}`
+        console.log(`  -> ID updated from ${byEmail.id} to ${authUserId}`)
+      }
+
       const user = await prisma.user.upsert({
         where: { id: authUserId },
         update: { role: demo.role, name: demo.name },
